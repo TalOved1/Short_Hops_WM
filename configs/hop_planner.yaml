@@ -1,0 +1,23 @@
+# Hop planner as a stable-worldmodel solver: a drop-in replacement for the benchmark's CEM solver.
+# Place in the world model's hydra solver config folder (e.g. hjepa/config/eval/solver/) and select with
+#   solver=hop_planner solver.cache=<latents.pt>
+_target_: short_hops.solver.HopPlanner
+model: ???
+batch_size: 1
+num_samples: 300
+var_scale: 1.0
+n_steps: 30
+topk: 30
+device: "cuda"
+seed: ${seed}
+# --- hop planner ---
+cache: ???                                  # latents from short_hops/build_cache.py
+dataset_name: ${eval.dataset_name}          # its test episodes are excluded from the graph
+eval_seed: ${seed}
+num_eval_total: ${eval.num_eval_total}
+goal_offset: ${eval.goal_offset_steps}
+hop: 5                                      # waypoint distance (graph nodes)
+margin: 2                                   # plan at the goal itself when within hop + margin blocks
+phi: 2.0                                    # neighbour-edge (switch) cost; successor edges cost 1
+knn: 8
+veto_blocks: 1.0                            # set to null when one block spans most of the latent space
