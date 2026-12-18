@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Short Hops, Long Plans</title>
+<meta name="description" content="Training-free long-horizon planning with frozen JEPA world models: plan over a graph of offline data and ask the world model only for short hops between waypoints.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Short Hops, Long Plans: Training-Free Long-Horizon Planning with JEPA World Models">
+<meta property="og:description" content="Plan over a graph of offline data and let a frozen JEPA world model plan only short hops. On PushT, HamJEPA's success rises from 29% to 70% at 50 steps and from 15% to 63% at 75 steps, with no training.">
+<meta property="og:url" content="https://taloved1.github.io/Short_Hops_WM/">
+<meta property="og:image" content="https://taloved1.github.io/Short_Hops_WM/static/images/overview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='5' width='24' height='7' rx='1.5' fill='%232f9e5f'/%3E%3Crect x='12.5' y='12' width='7' height='16' rx='1.5' fill='%232f9e5f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+/* Layout: one centred reading column; the demo and the results get full-width bands of their own. */
+:root {
+  --bg: #fbfcfd; --surface: #f0f3f6; --ink: #17202b; --muted: #596575; --line: #dbe1e8;
+  --ours: #23874f; --direct: #7c8696; --graph: #3a6ad1; --graph-soft: #9db6ec; --start: #d9711f; --link: #2a5cc4;
+  --wall: #2c3644; --chip: #e5ebf1;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --col: 62rem;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151c; --surface: #18202a; --ink: #e6ecf3; --muted: #9aa6b6; --line: #2b3542;
+  --ours: #45be7c; --direct: #97a1af; --graph: #6f98ee; --graph-soft: #3f5f9c; --start: #ef9150; --link: #82a9f4;
+  --wall: #c9d3de; --chip: #222c38; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #10151c; --surface: #18202a; --ink: #e6ecf3; --muted: #9aa6b6; --line: #2b3542;
+  --ours: #45be7c; --direct: #97a1af; --graph: #6f98ee; --graph-soft: #3f5f9c; --start: #ef9150; --link: #82a9f4;
+  --wall: #c9d3de; --chip: #222c38; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 1.0625rem; line-height: 1.6; }
+a { color: var(--link); text-underline-offset: 2px; }
+.wrap { max-width: var(--col); margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.band { background: var(--surface); border-block: 1px solid var(--line); }
+section { padding-block: 3.25rem; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.15; text-wrap: balance; margin: 0; }
+h2 { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 1.15rem; font-weight: 500; }
+p { margin: 0; }
+.prose { max-width: 42rem; display: grid; gap: 0.9rem; }
+.lede { color: var(--muted); max-width: 44rem; }
+.eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.section-head { display: grid; gap: 0.6rem; margin-bottom: 1.75rem; }
+.mono { font-family: var(--mono); font-size: 0.92em; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
+
+/* Hero */
+.hero { padding-block: 3.5rem 2rem; text-align: center; }
+.hero h1 { font-size: clamp(2.3rem, 1.6rem + 3.4vw, 4rem); font-weight: 700; letter-spacing: -0.025em; }
+.hero .sub { font-family: var(--display); font-weight: 500; font-size: clamp(1.1rem, 0.95rem + 0.8vw, 1.5rem); color: var(--muted); margin-top: 0.6rem; text-wrap: balance; }
+.authors { margin-top: 1.4rem; font-size: 1.15rem; display: flex; justify-content: center; gap: 0.4rem 1.6rem; flex-wrap: wrap; }
+.affil { color: var(--muted); margin-top: 0.2rem; }
+.links { margin-top: 1.5rem; display: flex; justify-content: center; gap: 0.6rem; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.55rem 1.05rem; border-radius: 999px; border: 1px solid var(--ink); background: var(--ink); color: var(--bg); font: 600 0.95rem/1 var(--body); text-decoration: none; cursor: pointer; }
+.btn:hover { opacity: 0.88; }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn svg { width: 1rem; height: 1rem; fill: currentColor; }
+
+/* Teaser */
+.teaser { display: grid; gap: 0.75rem; }
+.vid-labels { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.4rem; font-family: var(--mono); font-size: 0.8rem; text-align: center; }
+.vid-labels span { padding-block: 0.25rem; border-radius: 6px; background: var(--chip); }
+.vid-labels .l-direct { color: var(--direct); } .vid-labels .l-ours { color: var(--ours); font-weight: 500; } .vid-labels .l-goal { color: var(--muted); }
+video { width: 100%; max-width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--line); background: #fafafa; aspect-ratio: 1364 / 444; }
+.caption { color: var(--muted); font-size: 0.95rem; max-width: 52rem; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 2rem; }
+.stat { border-top: 2px solid var(--ours); padding-top: 0.7rem; display: grid; gap: 0.2rem; min-width: 0; }
+.stat .num { font-family: var(--display); font-weight: 700; font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.3rem); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.stat .num .from { color: var(--direct); }
+.stat .what { color: var(--muted); font-size: 0.95rem; }
+.stat.neutral { border-top-color: var(--line); }
+.fineprint { color: var(--muted); font-size: 0.9rem; margin-top: 0.9rem; }
+
+/* Demo */
+.demo { display: grid; gap: 1.25rem; }
+.panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.pane { margin: 0; display: grid; gap: 0.5rem; min-width: 0; }
+.pane figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.pane figcaption b { font-family: var(--display); font-weight: 500; font-size: 1.1rem; }
+.pane .status { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
+.pane .status.ok { color: var(--ours); } .pane .status.bad { color: var(--start); }
+canvas { width: 100%; max-width: 100%; aspect-ratio: 1; display: block; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); touch-action: none; cursor: grab; }
+canvas.dragging { cursor: grabbing; }
+.controls { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 1rem 1.5rem; align-items: end; }
+.ctl { display: grid; gap: 0.35rem; min-width: 0; }
+.ctl label, .ctl .lbl { font-size: 0.9rem; color: var(--muted); }
+.ctl output { font-family: var(--mono); color: var(--ink); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--bg); }
+.seg button { border: 0; background: transparent; color: var(--muted); padding: 0.4rem 0.85rem; border-radius: 999px; font: 600 0.88rem/1 var(--body); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+input[type="range"] { width: 100%; accent-color: var(--graph); }
+input[type="range"]:disabled { opacity: 0.4; }
+.actions { display: flex; gap: 0.5rem; }
+.readout { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0; }
+.readout div { min-width: 0; }
+.readout dt { font-size: 0.85rem; color: var(--muted); }
+.readout dd { margin: 0.15rem 0 0; font-family: var(--mono); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.88rem; color: var(--muted); }
+.legend i { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; vertical-align: -0.08rem; margin-right: 0.35rem; }
+.legend i.line { height: 0.2rem; width: 1rem; border-radius: 2px; vertical-align: 0.2rem; }
+
+/* Method */
+.overview { width: 100%; max-width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1.75rem; }
+.step { display: grid; gap: 0.45rem; align-content: start; min-width: 0; }
+.step .k { font-family: var(--mono); font-size: 0.8rem; color: var(--graph); }
+.step p { color: var(--muted); font-size: 0.98rem; }
+
+/* Charts */
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+.chart { display: grid; gap: 0.6rem; min-width: 0; align-content: start; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart p { color: var(--muted); font-size: 0.95rem; }
+svg text { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+svg .axis { stroke: var(--line); stroke-width: 1; }
+svg .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+svg .val { fill: var(--ink); font-size: 10.5px; }
+
+/* Results */
+.picker { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: center; margin-bottom: 1.25rem; }
+.results-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--muted); font-size: 0.85rem; }
+td.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+tr.us td { font-weight: 600; color: var(--ours); }
+
+/* Gallery */
+.gallery { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.5rem; min-width: 0; }
+.slide { flex: 0 0 100%; scroll-snap-align: start; display: grid; gap: 0.5rem; min-width: 0; }
+.slide .tag { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; font-size: 0.92rem; }
+.pill { font-family: var(--mono); font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: var(--chip); }
+.pill.ok { color: var(--ours); } .pill.no { color: var(--muted); }
+.gnav { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; margin-top: 0.75rem; flex-wrap: wrap; }
+.gnav .count { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
+
+/* Citation */
+pre.bib { margin: 0; padding: 1rem 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; font: 0.85rem/1.55 var(--mono); }
+.bibbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.6rem; flex-wrap: wrap; }
+footer { padding-block: 2rem 3rem; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--line); }
+
+@media (max-width: 760px) {
+  .stats, .steps, .charts, .results-grid { grid-template-columns: 1fr; }
+  .controls { grid-template-columns: 1fr 1fr; }
+  .controls .seg-ctl, .controls .actions { grid-column: span 2; }
+  .readout { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 520px) { .panes { grid-template-columns: 1fr; } .vid-labels { font-size: 0.7rem; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>Short Hops, Long Plans</h1>
+    <p class="sub">Training-Free Long-Horizon Planning with JEPA World Models</p>
+    <div class="authors"><span>Tal Oved</span><span>Lior Wolf</span></div>
+    <p class="affil">Tel Aviv University</p>
+    <nav class="links" aria-label="Paper links">
+      <a class="btn" href="https://arxiv.org/abs/2612.11606"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6zM14 3v5h5"/></svg>arXiv</a>
+      <a class="btn" href="https://arxiv.org/pdf/2612.11606"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zm3 9v2h8v-2zm0 4v2h8v-2z"/></svg>PDF</a>
+      <a class="btn" href="https://github.com/TalOved1/Short_Hops_WM"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 7.4 3 12l5.6 4.6 1.3-1.5L6.2 12l3.7-3.1zm6.8 0-1.3 1.5 3.7 3.1-3.7 3.1 1.3 1.5L21 12z"/></svg>Code</a>
+      <a class="btn ghost" href="#bibtex">BibTeX</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section style="padding-top: 0.5rem;">
+  <div class="wrap teaser">
+    <div class="vid-labels" aria-hidden="true"><span class="l-direct">Direct planning</span><span class="l-ours">Short hops (ours)</span><span class="l-goal">Goal</span></div>
+    <video src="static/videos/pusht75_ep03.mp4" poster="static/videos/pusht75_ep03.jpg" autoplay muted loop playsinline preload="auto" aria-label="PushT rollout, direct planning against short hops, same start and goal"></video>
+    <p class="caption">PushT with the goal 75 steps away. HamJEPA plans with the same CEM planner in both rollouts; only the target handed to the planner changes. Direct planning pushes the block away from the goal; short hops turn it and slide it into place.</p>
+    <div class="stats">
+      <div class="stat"><div class="num"><span class="from">29%</span> → 70%</div><div class="what">success on PushT, goal 50 steps away</div></div>
+      <div class="stat"><div class="num"><span class="from">15%</span> → 63%</div><div class="what">success on PushT, goal 75 steps away</div></div>
+      <div class="stat neutral"><div class="num"><span class="from">90.8%</span> → 90.5%</div><div class="what">the standard 25-step setting is unchanged</div></div>
+    </div>
+    <p class="fineprint">HamJEPA, three seeds, 200 paired test episodes per goal distance. No part of the world model is trained or fine-tuned.</p>
+  </div>
+</section>
+
+<section class="band" id="abstract">
+  <div class="wrap">
+    <div class="section-head"><span class="eyebrow">Abstract</span></div>
+    <div class="prose">
+      <p>JEPA world models plan well from pixels at the short horizon of their benchmarks. We reproduce Hamiltonian JEPA and find its success on PushT drops from 92% to 31% and 17% (500 test episodes) when the goal is moved from 25 to 50 and 75 environment steps away. The simulator reveals two failures. With the standard short horizon, the planner makes little progress toward a distant goal, even with the true simulator as its model; with a horizon long enough to reach the goal, prediction errors grow quickly and the planner exploits them. In our tests, planning further ahead, searching beyond the default budget and averaging trained models do not help at long horizons.</p>
+      <p>We therefore plan over a graph of offline data and let the world model plan only short hops toward its waypoints. The latent decides which states are linked, but paths cost one per recorded transition and two per neighbour edge: summed latent distances make far goals look close where the latent saturates (TwoRoom) and favour routes that keep switching episodes (PushT). Without additional training, the planner raises HamJEPA's success on 200 paired episodes at 50 steps from 29% to 70% and at 75 steps from 15% to 63% (three seeds), within one point of direct planning in the standard setting. It also improves TwoRoom and transfers with the same settings to LeWM and Sub-JEPA.</p>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Try it</span>
+      <h2>Short hops in a toy world</h2>
+      <p class="lede">Two rooms joined by a door, and 90 recorded trajectories as the offline data. Drag the start or the goal. Both agents use the same short-horizon planner, which looks five blocks ahead. The right one also gets waypoints from the graph.</p>
+    </div>
+    <div class="demo">
+      <div class="panes">
+        <figure class="pane"><figcaption><b>Direct planning</b><span class="status" id="st-direct" aria-live="polite"></span></figcaption><canvas id="cv-direct" aria-label="Toy world, direct planning"></canvas></figure>
+        <figure class="pane"><figcaption><b>Short hops</b><span class="status" id="st-hops" aria-live="polite"></span></figcaption><canvas id="cv-hops" aria-label="Toy world, short hops over the graph"></canvas></figure>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background: var(--start)"></i>start</span>
+        <span><i style="background: var(--ours)"></i>goal</span>
+        <span><i class="line" style="background: var(--graph-soft)"></i>recorded trajectories</span>
+        <span><i class="line" style="background: var(--graph)"></i>graph path</span>
+        <span><i style="background: transparent; border: 2px solid var(--graph)"></i>waypoint</span>
+      </div>
+      <div class="controls">
+        <div class="ctl seg-ctl"><span class="lbl" id="mode-lbl">Edge costs</span>
+          <div class="seg" role="group" aria-labelledby="mode-lbl"><button type="button" id="mode-count" aria-pressed="true">Count blocks</button><button type="button" id="mode-sum" aria-pressed="false">Sum distances</button></div></div>
+        <div class="ctl"><label for="phi">Neighbour-edge cost φ = <output id="phi-out" for="phi">2</output> blocks</label><input type="range" id="phi" min="1" max="5" step="0.5" value="2"></div>
+        <div class="ctl"><label for="hop">Hop length h = <output id="hop-out" for="hop">5</output> blocks</label><input type="range" id="hop" min="2" max="8" step="1" value="5"></div>
+        <div class="actions"><button type="button" class="btn" id="play">Play</button><button type="button" class="btn ghost" id="reset">Reset</button></div>
+      </div>
+      <dl class="readout">
+        <div><dt>Graph estimate at the start</dt><dd id="ro-est">–</dd></div>
+        <div><dt>Shortest free path</dt><dd id="ro-true">–</dd></div>
+        <div><dt>Episode switches, first 5 edges</dt><dd id="ro-sw">–</dd></div>
+        <div><dt>Progress per hop</dt><dd id="ro-prog">–</dd></div>
+      </dl>
+      <p class="fineprint">A toy illustration of the planner, not the paper's experiments. Here the planner's model is exact, the latent distance is plain distance, and neighbour edges never cross a wall. "Count blocks" charges one block per recorded step and φ per neighbour edge; "Sum distances" charges every edge its length in blocks. Waypoints are used only when the goal is more than h + 2 blocks away, and the direct plan is kept when it already ends within one block of the goal.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="method">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">How it works</span>
+      <h2>Plan over the data, ask the model only for short hops</h2>
+    </div>
+    <img class="overview" src="static/images/overview.png" alt="Overview figure: direct planning fails at a distant goal; a graph of encoded dataset frames scored by block counts; short hops toward graph waypoints with replanning; success rates on PushT">
+    <div class="steps">
+      <div class="step"><span class="k">1 · graph</span><h3>Link the offline data</h3><p>Nodes are encoded dataset frames, one every five steps. Each links to the next frame of its episode and to its 8 nearest neighbours in latent space.</p></div>
+      <div class="step"><span class="k">2 · costs</span><h3>Count blocks</h3><p>A recorded transition costs one block and a neighbour edge costs φ = 2, whatever its latent distance. The latent chooses the edges but does not weigh them.</p></div>
+      <div class="step"><span class="k">3 · hops</span><h3>Plan short hops</h3><p>When the goal is more than h + m = 7 blocks away, the unchanged CEM planner aims at the node five steps along the path, then replans from a fresh observation.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Why distant goals fail</span>
+      <h2>Errors compound, and latent distances saturate</h2>
+      <p class="lede">A horizon long enough to reach a distant goal makes things worse: at 50 steps, a ten-block horizon halves success compared with five blocks. Summing latent distances along a graph does not fix it either, because they stop growing after a few blocks.</p>
+    </div>
+    <div class="charts">
+      <div class="chart"><h3>Prediction error over the rollout</h3><svg id="ch-err" viewBox="0 0 420 260" role="img" aria-label="Median open-loop error against rollout length"></svg>
+        <p>Median open-loop error of HamJEPA on PushT, ‖s − ŝ‖² / r, on held-out windows. It roughly doubles every four to five blocks past the five-block training horizon.</p></div>
+      <div class="chart"><h3>Latent distance against time apart</h3><svg id="ch-sat" viewBox="0 0 420 260" role="img" aria-label="Latent distance as a fraction of the random-pair distance, against blocks apart"></svg>
+        <p>Median latent distance between two frames of the same episode, as a fraction of the distance between random frames. It reaches 90% after three blocks for HamJEPA on PushT, six for LeWM, and 88% after one block for LeWM on TwoRoom.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="results">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Results</span>
+      <h2>Three world models, four environments</h2>
+      <p class="lede">Success with the benchmark's own evaluation, the same settings for every model and task. Direct is the benchmark's CEM planner; latent-distance graph is our graph with edges weighed by latent distance.</p>
+    </div>
+    <div class="picker">
+      <div class="seg" role="group" aria-label="World model" id="pick-model"></div>
+      <div class="seg" role="group" aria-label="Environment" id="pick-task"></div>
+    </div>
+    <div class="results-grid">
+      <div class="chart"><svg id="ch-res" viewBox="0 0 520 300" role="img" aria-label="Success rate by goal distance"></svg>
+        <div class="legend"><span><i style="background: var(--direct)"></i>direct planning</span><span><i style="background: var(--graph-soft)"></i>latent-distance graph</span><span><i style="background: var(--ours)"></i>ours</span></div>
+        <p id="res-note"></p></div>
+      <div class="chart">
+        <h3>Against trained hierarchies</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>PushT, 75 steps</th><th>Trains</th><th style="text-align:right">Success ↑</th></tr></thead>
+          <tbody>
+            <tr><td>Flat LeWM</td><td>–</td><td class="n">42.7</td></tr>
+            <tr><td>H-JEPA-2</td><td>yes</td><td class="n">39.3</td></tr>
+            <tr><td>HWM-2</td><td>yes</td><td class="n">50.7</td></tr>
+            <tr class="us"><td>Flat LeWM + short hops</td><td>–</td><td class="n">56.0</td></tr>
+          </tbody></table></div>
+        <p>The 50 tasks, 90-step budget, gradient planner and checkpoints of Zhang et al., three seeds. Short hops beat the flat planner and H-JEPA-2 significantly; the difference to HWM-2 is not significant.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="rollouts">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Rollouts</span>
+      <h2>More PushT episodes</h2>
+      <p class="lede">The first test batch, goal 75 steps away: in these 50 episodes short hops solve 32 and direct planning 8. The six below include one that only direct planning solves and one that neither does.</p>
+    </div>
+    <div class="vid-labels" aria-hidden="true" style="margin-bottom: 0.5rem;"><span class="l-direct">Direct planning</span><span class="l-ours">Short hops (ours)</span><span class="l-goal">Goal</span></div>
+    <div class="gallery" id="gallery" tabindex="0" aria-label="Rollout gallery; use the arrow keys to move"></div>
+    <div class="gnav"><button type="button" class="btn ghost" id="g-prev">Previous</button><span class="count" id="g-count"></span><button type="button" class="btn ghost" id="g-next">Next</button></div>
+  </div>
+</section>
+
+<section class="band" id="bibtex">
+  <div class="wrap">
+    <div class="bibbar"><h2>BibTeX</h2><button type="button" class="btn ghost" id="copy-bib">Copy</button></div>
+<pre class="bib" id="bib">@article{oved2026shorthops,
+  title   = {Short Hops, Long Plans: Training-Free Long-Horizon Planning with JEPA World Models},
+  author  = {Oved, Tal and Wolf, Lior},
+  journal = {arXiv preprint arXiv:2612.11606},
+  year    = {2026}
+}</pre>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">Tal Oved and Lior Wolf, Tel Aviv University. Page layout inspired by the <a href="https://nerfies.github.io/">Nerfies</a> project page.</div>
+</footer>
+
+<script src="static/js/demo-core.js"></script>
+<script>
+(function () {
+  "use strict";
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const svgNS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent, text) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; };
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- Charts ---------- */
+  function axes(svg, x0, x1, y0, y1, W, H, pad, xt, yt, xl, yl, yfmt) {
+    const X = (v) => pad.l + (v - x0) / (x1 - x0) * (W - pad.l - pad.r);
+    const Y = (v) => H - pad.b - (v - y0) / (y1 - y0) * (H - pad.t - pad.b);
+    yt.forEach((v) => { el("line", { class: "grid", x1: pad.l, x2: W - pad.r, y1: Y(v), y2: Y(v) }, svg); el("text", { x: pad.l - 6, y: Y(v) + 4, "text-anchor": "end" }, svg, yfmt ? yfmt(v) : v); });
+    el("line", { class: "axis", x1: pad.l, x2: W - pad.r, y1: Y(y0), y2: Y(y0) }, svg);
+    xt.forEach((v) => el("text", { x: X(v), y: H - pad.b + 16, "text-anchor": "middle" }, svg, v));
+    el("text", { x: (pad.l + W - pad.r) / 2, y: H - 4, "text-anchor": "middle" }, svg, xl);
+    el("text", { x: 12, y: pad.t - 10 }, svg, yl);
+    return { X, Y };
+  }
+  function errorChart() {
+    const svg = document.getElementById("ch-err"); svg.textContent = "";
+    const W = 420, H = 260, pad = { l: 46, r: 14, t: 26, b: 40 };
+    const k = [1, 5, 10, 15, 20], e = [0.017, 0.026, 0.065, 0.14, 0.28];
+    const { X, Y } = axes(svg, 0, 20, 0, 0.3, W, H, pad, [1, 5, 10, 15, 20], [0, 0.1, 0.2, 0.3], "rollout length (blocks)", "error", (v) => v.toFixed(1));
+    const band = el("rect", { x: X(0), y: Y(0.3), width: X(5) - X(0), height: Y(0) - Y(0.3), fill: css("--chip") });
+    svg.insertBefore(band, svg.firstChild);
+    el("text", { x: X(0.4), y: Y(0.3) + 14 }, svg, "trained on 5 blocks");
+    el("polyline", { points: k.map((v, i) => X(v) + "," + Y(e[i])).join(" "), fill: "none", stroke: css("--start"), "stroke-width": 2.5 }, svg);
+    k.forEach((v, i) => { el("circle", { cx: X(v), cy: Y(e[i]), r: 3.5, fill: css("--start") }, svg); el("text", { class: "val", x: X(v) + (i === 4 ? -6 : 6), y: Y(e[i]) - 7, "text-anchor": i === 4 ? "end" : "start" }, svg, e[i]); });
+  }
+  const SAT = {
+    "HamJEPA, PushT": { r: 19.663, c: "--start", d: [8.33, 14.71, 18.28, 19.32, 19.4, 19.38, 19.39, 19.43, 19.48, 19.5, 19.51, 19.53, 19.54, 19.55, 19.57, 19.57, 19.58, 19.58, 19.59, 19.6] },
+    "LeWM, PushT": { r: 19.782, c: "--graph", d: [5.02, 9.36, 12.65, 15.09, 16.75, 17.91, 18.69, 19.1, 19.34, 19.47, 19.54, 19.57, 19.59, 19.61, 19.61, 19.6, 19.6, 19.62, 19.63, 19.65] },
+    "LeWM, TwoRoom": { r: 19.532, c: "--ours", d: [17.18, 18.36, 18.83, 19.05, 19.19, 19.28, 19.35, 19.43, 19.49, 19.56, 19.63, 19.71, 19.76, 19.84, 19.9, 19.95, 19.99, 20.01, 19.99, 19.97] },
+  };
+  function satChart() {
+    const svg = document.getElementById("ch-sat"); svg.textContent = "";
+    const W = 420, H = 260, pad = { l: 46, r: 14, t: 26, b: 40 };
+    const { X, Y } = axes(svg, 0, 20, 0, 1.05, W, H, pad, [1, 5, 10, 15, 20], [0, 0.25, 0.5, 0.75, 1], "blocks apart", "fraction of random-pair distance", (v) => v.toFixed(2));
+    el("line", { x1: X(0), x2: X(20), y1: Y(0.9), y2: Y(0.9), stroke: css("--muted"), "stroke-dasharray": "5 4", "stroke-width": 1 }, svg);
+    el("text", { x: X(20), y: Y(0.9) + 14, "text-anchor": "end" }, svg, "90%");
+    let ly = 0;
+    for (const name in SAT) {
+      const s = SAT[name], pts = s.d.map((v, i) => [i + 1, v / s.r]);
+      el("polyline", { points: pts.map((p) => X(p[0]) + "," + Y(p[1])).join(" "), fill: "none", stroke: css(s.c), "stroke-width": 2.2 }, svg);
+      el("circle", { cx: X(1), cy: Y(pts[0][1]), r: 3.2, fill: css(s.c) }, svg);
+      el("rect", { x: X(8.5), y: Y(0.42) + ly - 7, width: 12, height: 3, fill: css(s.c) }, svg);
+      el("text", { x: X(8.5) + 18, y: Y(0.42) + ly - 2 }, svg, name);
+      ly += 16;
+    }
+  }
+
+  /* ---------- Results explorer (numbers from the paper's main table) ---------- */
+  const RES = {
+    HamJEPA: { note: "Three seeds (3072, 7, 11), 200 episodes per seed and goal distance.", tasks: {
+      PushT: [[90.8, 29.2, 15.3], [90.7, 57.5, 40.2], [90.5, 70.0, 63.0], ["0.62", "3e-26", "5e-35"]],
+      TwoRoom: [[100.0, 96.2, 88.8], [100.0, 96.7, 94.8], [100.0, 99.2, 99.5], ["1.0", "0.002", "5e-10"]],
+      Cube: [[91.7, 52.5, 69.2], [91.7, 56.7, 69.5], [91.7, 62.3, 73.8], ["1.0", "2e-8", "2e-5"]],
+      Reacher: [[86.7, 95.7, 96.0], [86.7, 96.0, 96.8], [87.0, 95.2, 97.5], ["0.75", "0.61", "0.08"]] } },
+    LeWM: { note: "The released checkpoint and two seeds retrained with the authors' code, 100 episodes each.", tasks: {
+      PushT: [[90.7, 44.7, 18.3], [90.7, 74.3, 66.3], [91.7, 74.0, 73.7], ["0.50", "1e-10", "1e-20"]],
+      TwoRoom: [[85.3, 53.3, 41.0], [85.3, 53.7, 40.3], [85.3, 79.0, 85.0], ["1.0", "9e-11", "1e-17"]],
+      Cube: [[67.3, 50.7, 68.3], [67.3, 50.3, 72.0], [67.7, 51.7, 72.7], ["1.0", "0.64", "0.008"]],
+      Reacher: [[79.7, 94.3, 85.3], [79.7, 93.7, 85.0], [80.7, 97.3, 99.3], ["0.56", "0.18", "4e-6"]] } },
+    "Sub-JEPA": { note: "The authors' released checkpoint, 100 episodes.", tasks: {
+      PushT: [[94, 48, 16], [94, 72, 69], [94, 79, 73], ["1.0", "8e-9", "1e-17"]],
+      TwoRoom: [[89, 61, 34], [89, 61, 35], [89, 98, 95], ["1.0", "1e-11", "1e-17"]],
+      Cube: [[75, 53, 72], [76, 57, 78], [76, 59, 76], ["1.0", "0.07", "0.12"]],
+      Reacher: [[86, 95, 86], [86, 96, 84], [85, 98, 99], ["1.0", "0.25", "1e-3"]] } },
+  };
+  const sup = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  const fmtP = (s) => { const m = /^(\d+)e(-\d+)$/.exec(s); return m ? (m[1] === "1" ? "10" : m[1] + "·10") + m[2].split("").map((c) => sup[c]).join("") : s; };
+  let curModel = "HamJEPA", curTask = "PushT";
+  function resultsChart() {
+    const svg = document.getElementById("ch-res"); svg.textContent = "";
+    const W = 520, H = 300, pad = { l: 40, r: 10, t: 22, b: 62 };
+    const r = RES[curModel].tasks[curTask], groups = ["25 steps", "50 steps", "75 steps"];
+    const X = (g, b) => pad.l + (W - pad.l - pad.r) * (g + 0.5) / 3 + (b - 1) * 38;
+    const Y = (v) => H - pad.b - v / 100 * (H - pad.t - pad.b);
+    [0, 25, 50, 75, 100].forEach((v) => { el("line", { class: "grid", x1: pad.l, x2: W - pad.r, y1: Y(v), y2: Y(v) }, svg); el("text", { x: pad.l - 6, y: Y(v) + 4, "text-anchor": "end" }, svg, v); });
+    el("text", { x: 4, y: 12 }, svg, "success (%) ↑");
+    const cols = [css("--direct"), css("--graph-soft"), css("--ours")];
+    groups.forEach((g, gi) => {
+      for (let b = 0; b < 3; b++) {
+        const v = r[b][gi], x = X(gi, b);
+        el("rect", { x: x - 15, y: Y(v), width: 30, height: Y(0) - Y(v), rx: 3, fill: cols[b] }, svg);
+        el("text", { class: "val", x, y: Y(v) - 5, "text-anchor": "middle" }, svg, v % 1 === 0 && curModel !== "Sub-JEPA" ? v.toFixed(1) : v);
+      }
+      el("text", { x: X(gi, 1), y: H - pad.b + 18, "text-anchor": "middle", style: "fill: var(--ink)" }, svg, g);
+      const p = r[3][gi], sig = parseFloat(p) < 0.05 && r[2][gi] > r[0][gi];
+      el("text", { x: X(gi, 1), y: H - pad.b + 36, "text-anchor": "middle", style: sig ? "fill: var(--ours)" : "" }, svg, "p = " + fmtP(p));
+    });
+    el("line", { class: "axis", x1: pad.l, x2: W - pad.r, y1: Y(0), y2: Y(0) }, svg);
+    document.getElementById("res-note").textContent = RES[curModel].note + " p: paired test of ours against direct planning, treating the episode as the unit; green where p < 0.05.";
+  }
+  function segButtons(id, items, get, set) {
+    const box = document.getElementById(id);
+    items.forEach((it) => { const b = document.createElement("button"); b.type = "button"; b.textContent = it; b.id = id + "-" + it.replace(/\W/g, ""); b.setAttribute("aria-pressed", String(it === get())); b.addEventListener("click", () => { set(it); box.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x.textContent === it))); resultsChart(); }); box.appendChild(b); });
+  }
+  segButtons("pick-model", Object.keys(RES), () => curModel, (v) => { curModel = v; });
+  segButtons("pick-task", ["PushT", "TwoRoom", "Cube", "Reacher"], () => curTask, (v) => { curTask = v; });
+
+  /* ---------- Toy demo ---------- */
+  const D = window.HopDemo;
+  const data = D.makeData(7);
+  const graphs = new Map();
+  const state = { mode: "count", phi: 2, h: 5, start: [0.2, 0.2], goal: [0.8, 0.2], runs: null, frame: Infinity, anim: 0, drag: null };
+  const getGraph = () => { const key = state.mode === "count" ? "c" + state.phi : "s"; if (!graphs.has(key)) graphs.set(key, D.buildGraph(data, state.mode, state.phi)); return graphs.get(key); };
+  const cvs = { direct: document.getElementById("cv-direct"), hops: document.getElementById("cv-hops") };
+
+  function compute() {
+    const G = getGraph(), o = { h: state.h, m: 2, veto: true };
+    state.runs = { direct: D.runEpisode(G, state.start, state.goal, { ...o, graph: false }), hops: D.runEpisode(G, state.start, state.goal, { ...o, graph: true }), G };
+    const hp = state.runs.hops, first = hp.hops[0], wps = hp.hops.filter((x) => x.waypoint);
+    document.getElementById("ro-est").textContent = first && isFinite(first.d) ? first.d.toFixed(1) + " blocks" : "–";
+    document.getElementById("ro-true").textContent = D.trueBlocks(state.start, state.goal).toFixed(1) + " blocks";
+    document.getElementById("ro-sw").textContent = first && first.path ? String(first.switches) : "–";
+    document.getElementById("ro-prog").textContent = wps.length ? (wps.reduce((a, x) => a + D.dist(hp.trail[x.at], x.waypoint), 0) / wps.length / D.B).toFixed(1) + " blocks" : "no waypoint";
+  }
+  function status(id, run, done) {
+    const s = document.getElementById(id);
+    if (!done) { s.textContent = "running…"; s.className = "status"; return; }
+    if (run.success) { s.textContent = "reached the goal in " + run.blocksUsed + " blocks"; s.className = "status ok"; }
+    else { s.textContent = "not reached in the " + run.budget + "-block budget"; s.className = "status bad"; }
+  }
+  function sizeCanvas(c) { const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, s = Math.max(1, Math.round(r.width * dpr)); if (c.width !== s) { c.width = s; c.height = s; } return s; }
+  function draw(which) {
+    const c = cvs[which], S = sizeCanvas(c), g = c.getContext("2d"), run = state.runs[which];
+    const P = (p) => [p[0] * S, (1 - p[1]) * S], u = S / 400;
+    g.clearRect(0, 0, S, S);
+    g.fillStyle = css("--bg"); g.fillRect(0, 0, S, S);
+    if (which === "hops") {
+      g.strokeStyle = css("--graph-soft"); g.lineWidth = 1 * u; g.globalAlpha = 0.85;
+      for (const t of data) { g.beginPath(); t.forEach((p, i) => { const q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); }
+      g.globalAlpha = 1;
+    }
+    g.strokeStyle = css("--wall"); g.lineWidth = 6 * u; g.lineCap = "round";
+    for (const w of D.WALLS) { const a = P([w.x, w.y0]), b = P([w.x, w.y1]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    const n = Math.min(state.frame, run.trail.length - 1);
+    if (which === "hops") {
+      const cur = run.hops.filter((x) => x.at <= n).pop();
+      run.hops.forEach((x) => { if (x.waypoint && x.at <= n) { const q = P(x.waypoint); g.strokeStyle = css("--graph"); g.lineWidth = 1.5 * u; g.globalAlpha = x === cur ? 1 : 0.45; g.beginPath(); g.arc(q[0], q[1], 7 * u, 0, 2 * Math.PI); g.stroke(); } });
+      g.globalAlpha = 1;
+      if (cur && cur.path) {
+        g.strokeStyle = css("--graph"); g.lineWidth = 2.2 * u; g.setLineDash([5 * u, 4 * u]); g.beginPath();
+        const st = P(run.trail[cur.at]); g.moveTo(st[0], st[1]);
+        cur.path.forEach((i) => { const q = P(state.runs.G.nodes[i].p); g.lineTo(q[0], q[1]); });
+        const gq = P(state.goal); g.lineTo(gq[0], gq[1]); g.stroke(); g.setLineDash([]);
+      }
+    }
+    g.strokeStyle = css(which === "hops" ? "--ours" : "--direct"); g.lineWidth = 3 * u; g.lineJoin = "round"; g.beginPath();
+    for (let i = 0; i <= n; i++) { const q = P(run.trail[i]); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }
+    g.stroke();
+    const gq = P(state.goal); g.fillStyle = css("--ours"); g.globalAlpha = 0.18; g.beginPath(); g.arc(gq[0], gq[1], D.SUCCESS * S, 0, 2 * Math.PI); g.fill(); g.globalAlpha = 1;
+    g.beginPath(); g.arc(gq[0], gq[1], 8 * u, 0, 2 * Math.PI); g.fill();
+    const sq = P(state.start); g.fillStyle = css("--start"); g.beginPath(); g.arc(sq[0], sq[1], 8 * u, 0, 2 * Math.PI); g.fill();
+    const aq = P(run.trail[n]); g.fillStyle = css(which === "hops" ? "--ours" : "--direct"); g.strokeStyle = css("--bg"); g.lineWidth = 2 * u; g.beginPath(); g.arc(aq[0], aq[1], 6 * u, 0, 2 * Math.PI); g.fill(); g.stroke();
+  }
+  function render() { draw("direct"); draw("hops"); const done = state.frame >= Math.max(state.runs.direct.trail.length, state.runs.hops.trail.length) - 1; status("st-direct", state.runs.direct, done || state.frame >= state.runs.direct.trail.length - 1); status("st-hops", state.runs.hops, done || state.frame >= state.runs.hops.trail.length - 1); }
+  function play() {
+    cancelAnimationFrame(state.anim);
+    if (reduced) { state.frame = Infinity; render(); return; }
+    const total = Math.max(state.runs.direct.trail.length, state.runs.hops.trail.length) - 1, t0 = performance.now();
+    const tick = (t) => { state.frame = Math.floor((t - t0) / 1000 * 60); if (state.frame >= total) { state.frame = Infinity; render(); return; } render(); state.anim = requestAnimationFrame(tick); };
+    state.anim = requestAnimationFrame(tick);
+  }
+  function refresh(animate) { compute(); if (animate) play(); else { cancelAnimationFrame(state.anim); state.frame = Infinity; render(); } }
+
+  function worldPoint(c, ev) { const r = c.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, 1 - (ev.clientY - r.top) / r.height]; }
+  for (const c of Object.values(cvs)) {
+    c.addEventListener("pointerdown", (ev) => {
+      const p = worldPoint(c, ev), ds = D.dist(p, state.start), dg = D.dist(p, state.goal);
+      if (Math.min(ds, dg) > 0.07) return;
+      state.drag = ds <= dg ? "start" : "goal"; c.setPointerCapture(ev.pointerId); c.classList.add("dragging"); cancelAnimationFrame(state.anim);
+    });
+    c.addEventListener("pointermove", (ev) => { if (!state.drag) return; state[state.drag] = D.snapFree(worldPoint(c, ev)); compute(); state.frame = 0; render(); });
+    const end = () => { if (!state.drag) return; state.drag = null; c.classList.remove("dragging"); refresh(true); };
+    c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+  }
+  const phi = document.getElementById("phi"), hop = document.getElementById("hop");
+  function setMode(m) { state.mode = m; document.getElementById("mode-count").setAttribute("aria-pressed", String(m === "count")); document.getElementById("mode-sum").setAttribute("aria-pressed", String(m === "sum")); phi.disabled = m !== "count"; refresh(false); }
+  document.getElementById("mode-count").addEventListener("click", () => setMode("count"));
+  document.getElementById("mode-sum").addEventListener("click", () => setMode("sum"));
+  phi.addEventListener("input", () => { state.phi = parseFloat(phi.value); document.getElementById("phi-out").textContent = phi.value; refresh(false); });
+  hop.addEventListener("input", () => { state.h = parseInt(hop.value, 10); document.getElementById("hop-out").textContent = hop.value; refresh(false); });
+  document.getElementById("play").addEventListener("click", play);
+  document.getElementById("reset").addEventListener("click", () => { state.start = [0.2, 0.2]; state.goal = [0.8, 0.2]; state.mode = "count"; state.phi = 2; state.h = 5; phi.value = 2; hop.value = 5; document.getElementById("phi-out").textContent = "2"; document.getElementById("hop-out").textContent = "5"; setMode("count"); });
+
+  /* ---------- Gallery ---------- */
+  const EPS = [[0, true, false], [1, true, false], [4, true, false], [7, true, true], [23, false, true], [2, false, false]];
+  const gal = document.getElementById("gallery");
+  EPS.forEach(([ep, ours, direct], i) => {
+    const s = document.createElement("div"); s.className = "slide"; s.setAttribute("aria-label", "Episode " + ep);
+    const pill = (ok, who) => '<span class="pill ' + (ok ? "ok" : "no") + '">' + who + (ok ? " solves" : " fails") + "</span>";
+    s.innerHTML = '<div class="tag"><b>Episode ' + ep + "</b>" + pill(direct, "direct") + pill(ours, "ours") + "</div>" +
+      '<video src="static/videos/pusht75_ep' + String(ep).padStart(2, "0") + '.mp4" poster="static/videos/pusht75_ep' + String(ep).padStart(2, "0") + '.jpg" muted loop playsinline preload="metadata"></video>';
+    gal.appendChild(s);
+  });
+  const slides = [...gal.children];
+  let cur = 0;
+  const show = (i) => { cur = (i + slides.length) % slides.length; gal.scrollTo({ left: slides[cur].offsetLeft - gal.offsetLeft, behavior: reduced ? "auto" : "smooth" }); };
+  document.getElementById("g-prev").addEventListener("click", () => show(cur - 1));
+  document.getElementById("g-next").addEventListener("click", () => show(cur + 1));
+  gal.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") { e.preventDefault(); show(cur + 1); } if (e.key === "ArrowLeft") { e.preventDefault(); show(cur - 1); } });
+  const countEl = document.getElementById("g-count");
+  const updCount = () => { cur = Math.round(gal.scrollLeft / Math.max(1, gal.clientWidth)); countEl.textContent = (cur + 1) + " / " + slides.length; };
+  gal.addEventListener("scroll", () => requestAnimationFrame(updCount)); updCount();
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { const v = e.target; if (e.isIntersecting && e.intersectionRatio > 0.5) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); }), { threshold: [0, 0.5, 1] });
+    document.querySelectorAll("video").forEach((v) => io.observe(v));
+  }
+
+  /* ---------- BibTeX copy ---------- */
+  document.getElementById("copy-bib").addEventListener("click", (ev) => {
+    const btn = ev.currentTarget, text = document.getElementById("bib").textContent;
+    const done = () => { btn.textContent = "Copied"; setTimeout(() => { btn.textContent = "Copy"; }, 1600); };
+    const fallback = () => { const r = document.createRange(); r.selectNodeContents(document.getElementById("bib")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = "Selected, press Ctrl+C"; };
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+  });
+
+  /* ---------- Draw and keep in sync with size and theme ---------- */
+  function drawAll() { errorChart(); satChart(); resultsChart(); if (state.runs) render(); }
+  compute(); state.frame = Infinity; drawAll();
+  window.addEventListener("resize", () => { if (state.runs) render(); });
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+  if (mq.addEventListener) mq.addEventListener("change", drawAll);
+  new MutationObserver(drawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>
+</body>
+</html>

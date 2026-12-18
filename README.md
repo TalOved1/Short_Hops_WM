@@ -1,6 +1,6 @@
 # Short Hops, Long Plans: Training-Free Long-Horizon Planning with JEPA World Models
 
-**Tal Oved, Lior Wolf** · Tel Aviv University · [arXiv:2612.11606](https://arxiv.org/abs/2612.11606)
+**Tal Oved, Lior Wolf** · Tel Aviv University · [arXiv:2612.11606](https://arxiv.org/abs/2612.11606) · [Project page](https://taloved1.github.io/Short_Hops_WM/)
 
 JEPA world models plan well at the short horizon they were trained on and fail when the goal is
 further away. This repository plans over a graph of offline data and lets the frozen world model
